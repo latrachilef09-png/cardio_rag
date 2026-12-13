@@ -1,0 +1,9 @@
+document_id,title,organization,year,source_url,language,downloaded,verified,sha256,notes
+acs_2023,Acute Coronary Syndromes,ESC,2023,https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/acute-coronary-syndromes,English,No,No,,Authorization to verify
+af_2024,Atrial Fibrillation,ESC,2024,https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/atrial-fibrillation,English,No,No,,Authorization to verify
+ccs_2024,Chronic Coronary Syndromes,ESC,2024,https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/chronic-coronary-syndromes,English,No,No,,Authorization to verify
+hypertension_2024,Arterial Hypertension,ESC,2024,https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/elevated-blood-pressure-and-hypertension,English,No,No,,Authorization to verify
+revascularization_2018,Myocardial Revascularization,ESC/EACTS,2018,https://www.escardio.org/guidelines/clinical-practice-guidelines/all-esc-practice-guidelines/myocardial-revascularisation,English,No,No,,Authorization to verify
+dyslipidemia_lpa_2026,Dyslipidemia and Lipoprotein(a),ACC/AHA,2026,https://professional.heart.org/en/science-news/2026-guideline-on-the-management-of-dyslipidemia,English,No,No,,Official guideline source
+diabetes_distress_2026,Diabetes Distress,EASD,2026,https://link.springer.com/article/10.1007/s00125-026-06840-0,English,No,No,,Official guideline source
+ada_standards_2026,Standards of Care in Diabetes 2026,ADA,2026,https://professional.diabetes.org/standards-of-care,English,No,No,,Official guideline source

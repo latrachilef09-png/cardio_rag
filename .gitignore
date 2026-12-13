@@ -37,3 +37,6 @@ vector_store/
 # OS
 .DS_Store
 Thumbs.db
+# Raw guideline PDFs: keep locally, do not commit
+data/raw/*
+!data/raw/.gitkeep
