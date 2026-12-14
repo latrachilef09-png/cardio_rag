@@ -39,6 +39,12 @@ def verify_pdf(file_path: Path) -> dict:
     }
 
     try:
+        with file_path.open("rb") as file:
+            signature = file.read(5)
+
+        if signature != b"%PDF-":
+            result["error"] = "Invalid PDF: missing PDF file signature"
+            return result
         result["sha256"] = calculate_sha256(file_path)
 
         with pymupdf.open(file_path) as document:

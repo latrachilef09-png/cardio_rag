@@ -44,3 +44,16 @@ def test_verify_empty_pdf(tmp_path):
 
     assert result["status"] == "ERROR"
     assert result["error"]
+
+
+def test_reject_html_saved_as_pdf(tmp_path):
+    pdf_path = tmp_path / "fake.pdf"
+    pdf_path.write_text(
+        "<html><body>Enable JavaScript and cookies</body></html>",
+        encoding="utf-8",
+    )
+
+    result = verify_pdf(pdf_path)
+
+    assert result["status"] == "ERROR"
+    assert result["error"] == "Invalid PDF: missing PDF file signature"
