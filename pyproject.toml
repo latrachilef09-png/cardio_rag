@@ -5,7 +5,8 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "cardio-rag"
 version = "0.1.0"
-description = "A retrieval-augmented assistant for official cardiology guidelines."
+description = "Foundation and corpus verification for a French RAG assistant on cardiology guidelines."
+readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
     "pymupdf>=1.24",
@@ -15,7 +16,6 @@ dependencies = [
 dev = [
     "pytest",
     "ruff",
-    "python-dotenv",
 ]
 
 [tool.setuptools.packages.find]

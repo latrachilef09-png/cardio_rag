@@ -6,6 +6,13 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
+# Build and coverage artifacts
+build/
+dist/
+.coverage
+.coverage.*
+htmlcov/
+
 # Virtual environment
 .venv/
 venv/
@@ -37,6 +44,9 @@ vector_store/
 # OS
 .DS_Store
 Thumbs.db
-# Raw guideline PDFs: keep locally, do not commit
+# Raw guideline PDFs: keep locally, do not commit.
+# The global rule is a safeguard against accidentally committing a PDF from
+# another location. Tests generate their PDF fixtures at runtime.
+*.pdf
 data/raw/*
 !data/raw/.gitkeep
