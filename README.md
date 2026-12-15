@@ -71,6 +71,12 @@ python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
 ```
 
+### Configuration (future)
+
+`.env.example` is a placeholder for future LLM integration. Copy it to `.env`
+if needed for local experimentation, but do not commit `.env`. No secret is
+stored in the repository, and `.env` files are ignored by Git.
+
 ## Corpus verification
 
 1. Obtain the guideline PDFs from their official sources, subject to the
@@ -207,31 +213,3 @@ They create synthetic PDFs at runtime and do not require the guideline corpus.
 - Ruff and pytest configuration.
 - Git ignore rules that keep PDFs, generated reports, environments, and secrets
   out of version control.
-
-## Pending work
-
-The following assignment requirements are **not implemented**:
-
-- [ ] PDF ingestion and text extraction into a normalized document format.
-- [ ] Document-aware chunking with page and section metadata.
-- [ ] Embedding generation and vector index persistence.
-- [ ] Semantic retrieval with configurable `k`.
-- [ ] Reranking of retrieved candidates.
-- [ ] French answer generation grounded in retrieved evidence.
-- [ ] Citations containing document identity and original PDF page.
-- [ ] Evidence-sufficiency check and refusal behaviour.
-- [ ] Evaluation dataset of 30–50 questions, with reference answers and
-  supporting source passages.
-- [ ] Automatic evaluation and baseline metrics (including Recall@5, Recall@20,
-  MRR, faithfulness, and citation accuracy).
-- [ ] Controlled comparisons of embedding models, hybrid retrieval and
-  reranking, changing one component at a time.
-- [ ] Extraction of recommendation classes and levels of evidence from tables,
-  including precision measurement.
-- [ ] Confidence intervals for comparisons and expert review of 20 answers.
-- [ ] End-to-end tests of the RAG pipeline.
-- [ ] A reproducible notebook, final report, and functional demonstration.
-- [ ] Application/UI or API entry point.
-
-`.env.example` is a placeholder for future LLM configuration. No secret is
-stored in the repository, and `.env` files are ignored by Git.
