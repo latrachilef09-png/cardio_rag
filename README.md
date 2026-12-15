@@ -220,9 +220,17 @@ The following assignment requirements are **not implemented**:
 - [ ] French answer generation grounded in retrieved evidence.
 - [ ] Citations containing document identity and original PDF page.
 - [ ] Evidence-sufficiency check and refusal behaviour.
-- [ ] Evaluation dataset and metrics: Recall@5, Recall@20, MRR,
-  faithfulness, and citation accuracy.
+- [ ] Evaluation dataset of 30–50 questions, with reference answers and
+  supporting source passages.
+- [ ] Automatic evaluation and baseline metrics (including Recall@5, Recall@20,
+  MRR, faithfulness, and citation accuracy).
+- [ ] Controlled comparisons of embedding models, hybrid retrieval and
+  reranking, changing one component at a time.
+- [ ] Extraction of recommendation classes and levels of evidence from tables,
+  including precision measurement.
+- [ ] Confidence intervals for comparisons and expert review of 20 answers.
 - [ ] End-to-end tests of the RAG pipeline.
+- [ ] A reproducible notebook, final report, and functional demonstration.
 - [ ] Application/UI or API entry point.
 
 `.env.example` is a placeholder for future LLM configuration. No secret is
