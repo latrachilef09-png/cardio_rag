@@ -1,0 +1,68 @@
+[
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "67079b573df0c155",
+    "doc_id": "acs_2023",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 15,
+    "printed_page": "3733",
+    "char_start": 0,
+    "section": "Antithrombotic therapy",
+    "text": "[FICTIF - texte inventé pour les tests] Dual antiplatelet therapy combining aspirin and a P2Y12 inhibitor is recommended for 12 months after ACS. Class I, Level A."
+  },
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "9da63b84017db814",
+    "doc_id": "acs_2023",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 15,
+    "printed_page": "3733",
+    "char_start": 812,
+    "section": "Antithrombotic therapy",
+    "text": "[FICTIF - texte inventé pour les tests] Shortening DAPT to 1 to 3 months may be considered in patients at high bleeding risk. Class IIb, Level B."
+  },
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "ae18ae89f2e1a686",
+    "doc_id": "af_2024",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 22,
+    "printed_page": "3335",
+    "char_start": 0,
+    "section": "Stroke prevention",
+    "text": "[FICTIF - texte inventé pour les tests] Oral anticoagulation is recommended in AF patients with an elevated thromboembolic risk to prevent stroke. Class I, Level A."
+  },
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "8a57a2413c2e89c8",
+    "doc_id": "hypertension_2024",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 40,
+    "printed_page": "3951",
+    "char_start": 1290,
+    "section": "Blood pressure targets",
+    "text": "[FICTIF - texte inventé pour les tests] A systolic blood pressure target of 120-129 mmHg is recommended in most treated adults if tolerated. Class I, Level A."
+  },
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "43f9a3175bf18274",
+    "doc_id": "dyslipidemia_lpa_2026",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 8,
+    "printed_page": null,
+    "char_start": 0,
+    "section": null,
+    "text": "[FICTIF - texte inventé pour les tests] Measuring lipoprotein(a) once in adulthood is reasonable to refine cardiovascular risk. COR 2a, LOE B-NR."
+  },
+  {
+    "schema_version": "1.0.0",
+    "chunk_id": "3c86a524dbdf1ef3",
+    "doc_id": "ada_standards_2026",
+    "doc_version": "ec1709deeb87",
+    "pdf_page": 112,
+    "printed_page": "S210",
+    "char_start": 455,
+    "section": "Cardiovascular disease and risk management",
+    "text": "[FICTIF - texte inventé pour les tests] In adults with type 2 diabetes and established cardiovascular disease, an SGLT2 inhibitor or GLP-1 receptor agonist with proven benefit is recommended."
+  }
+]

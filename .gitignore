@@ -39,6 +39,7 @@ data/processed/*
 !data/processed/.gitkeep
 data/evaluation/results/
 chroma_db/
+cache/
 vector_store/
 
 # OS

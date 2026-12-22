@@ -29,6 +29,8 @@ from typing import Sequence
 
 import pymupdf
 
+from cardio_rag.utils.text import strip_download_stamp
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_MANIFEST_PATH = PROJECT_ROOT / "data" / "corpus_manifest.csv"
 DEFAULT_RAW_DIR = PROJECT_ROOT / "data" / "raw"
@@ -50,6 +52,13 @@ REQUIRED_FIELDS = (
     "notes",
 )
 
+# Optional columns: older manifests without them stay valid.
+# official_version = official edition of the guideline (e.g. 2023), kept for the record.
+# content_sha256 = SHA-256 of the extracted text with ESC download stamps removed.
+#                  Its first 12 characters are the internal doc_version used in chunk_id.
+#                  A re-downloaded ESC PDF (new date stamp) keeps the same value.
+OPTIONAL_FIELDS = ("official_version", "content_sha256")
+
 REPORT_FIELDS = (
     "document_id",
     "filename",
@@ -64,9 +73,18 @@ REPORT_FIELDS = (
     "size_mb",
     "expected_sha256",
     "actual_sha256",
+    "content_match",
+    "expected_content_sha256",
+    "actual_content_sha256",
     "technical_status",
     "license_status",
+    "note",
     "error",
+)
+
+CONTENT_EQUIVALENT_NOTE = (
+    "Content-equivalent file change: file checksum differs, canonical text is identical. "
+    "Review the difference before updating sha256."
 )
 
 SHA256_PATTERN = re.compile(r"^[0-9a-f]{64}$")
@@ -96,6 +114,15 @@ def calculate_sha256(file_path: Path) -> str:
             digest.update(block)
 
     return digest.hexdigest()
+
+
+def calculate_content_sha256(page_texts: Sequence[str]) -> str:
+    """SHA-256 of the page texts after removing ESC download stamps.
+
+    Pages are joined with a form feed so that page boundaries count.
+    """
+    joined = "\f".join(strip_download_stamp(text) for text in page_texts)
+    return hashlib.sha256(joined.encode("utf-8")).hexdigest()
 
 
 def _normalise(value: object) -> str:
@@ -174,7 +201,9 @@ def load_manifest(manifest_path: Path) -> list[dict[str, str]]:
     seen_filenames: set[str] = set()
 
     for line_number, raw_entry in enumerate(raw_entries, start=2):
-        entry = {field: _normalise(raw_entry.get(field)) for field in REQUIRED_FIELDS}
+        entry = {
+            field: _normalise(raw_entry.get(field)) for field in REQUIRED_FIELDS + OPTIONAL_FIELDS
+        }
         document_id = entry["document_id"]
         location = f"line {line_number}" + (f" ({document_id})" if document_id else "")
 
@@ -234,6 +263,11 @@ def load_manifest(manifest_path: Path) -> list[dict[str, str]]:
         elif downloaded:
             errors.append(f"{location}: 'sha256' is required when downloaded=Yes")
 
+        content_checksum = entry["content_sha256"].lower()
+        entry["content_sha256"] = content_checksum
+        if content_checksum and not SHA256_PATTERN.fullmatch(content_checksum):
+            errors.append(f"{location}: 'content_sha256' must be 64 hexadecimal characters")
+
         if downloaded and page_count is None:
             errors.append(f"{location}: 'page_count' is required when downloaded=Yes")
 
@@ -275,6 +309,7 @@ def verify_pdf(file_path: Path) -> dict[str, object]:
         "size_mb": "",
         "sha256": "",
         "text_pages": "",
+        "content_sha256": "",
         "error": "",
     }
 
@@ -323,8 +358,10 @@ def verify_pdf(file_path: Path) -> dict[str, object]:
             result["title"] = metadata.get("title") or ""
             result["author"] = metadata.get("author") or ""
 
-            text_pages = sum(bool(page.get_text().strip()) for page in document)
+            page_texts = [page.get_text() for page in document]
+            text_pages = sum(bool(text.strip()) for text in page_texts)
             result["text_pages"] = text_pages
+            result["content_sha256"] = calculate_content_sha256(page_texts)
 
             if document.is_repaired:
                 result["status"] = "REPAIRED"
@@ -352,6 +389,7 @@ def _build_row(
     downloaded = _parse_downloaded(entry["downloaded"], document_id)
     expected_pages = _parse_page_count(entry["page_count"], document_id)
     expected_checksum = entry["sha256"]
+    expected_content = entry.get("content_sha256", "")
 
     row: dict[str, object] = {
         "document_id": document_id,
@@ -367,19 +405,25 @@ def _build_row(
         "size_mb": "",
         "expected_sha256": expected_checksum,
         "actual_sha256": "",
+        "content_match": "",
+        "expected_content_sha256": expected_content,
+        "actual_content_sha256": "",
         "technical_status": entry["technical_status"],
         "license_status": entry["license_status"],
+        "note": "",
         "error": "",
     }
 
     if not pdf_path.exists():
         if downloaded:
             row["status"] = "MISSING"
+            row["content_match"] = "not_available"
             row["checksum_match"] = "not_available"
             row["pages_match"] = "not_available"
             row["error"] = "PDF file not found"
         else:
             row["status"] = "NOT DOWNLOADED"
+            row["content_match"] = "not_applicable"
             row["checksum_match"] = "not_applicable"
             row["pages_match"] = "not_applicable"
             row["error"] = "PDF not present; manifest declares downloaded=No"
@@ -398,6 +442,7 @@ def _build_row(
             "text_pages": pdf_result["text_pages"],
             "size_mb": pdf_result["size_mb"],
             "actual_sha256": pdf_result["sha256"],
+            "actual_content_sha256": pdf_result["content_sha256"],
         }
     )
 
@@ -413,6 +458,17 @@ def _build_row(
         row["checksum_match"] = "not_declared"
     else:
         row["checksum_match"] = "not_available"
+
+    actual_content = str(row["actual_content_sha256"])
+    if actual_content and expected_content:
+        row["content_match"] = "match" if actual_content == expected_content else "mismatch"
+    elif actual_content:
+        row["content_match"] = "not_declared"
+    else:
+        row["content_match"] = "not_available"
+
+    if row["checksum_match"] == "mismatch" and row["content_match"] == "match":
+        row["note"] = CONTENT_EQUIVALENT_NOTE
 
     actual_pages = row["pages"]
     if expected_pages is not None and isinstance(actual_pages, int):
@@ -446,7 +502,18 @@ def _issues_for_row(row: dict[str, object]) -> list[str]:
         issues.append(f"{document_id}: {status}{detail}")
 
     if row["checksum_match"] == "mismatch":
-        issues.append(f"{document_id}: SHA-256 checksum mismatch")
+        if row.get("content_match") == "match":
+            # Same canonical content, different file bytes: reported for review through the
+            # `note` column, not as a failure. The cause of the difference is not established.
+            pass
+        else:
+            issues.append(f"{document_id}: SHA-256 checksum mismatch")
+    if row.get("content_match") == "mismatch":
+        issues.append(
+            f"{document_id}: extracted content differs from content_sha256 "
+            f"(first check that the pinned PyMuPDF version is installed; "
+            f"found {pymupdf.VersionBind})"
+        )
     elif row["checksum_match"] == "not_declared" and status == "READABLE":
         issues.append(f"{document_id}: PDF checksum is not declared in the manifest")
 
@@ -503,8 +570,12 @@ def verify_corpus(
                 "size_mb": "",
                 "expected_sha256": "",
                 "actual_sha256": "",
+                "content_match": "not_applicable",
+                "expected_content_sha256": "",
+                "actual_content_sha256": "",
                 "technical_status": "",
                 "license_status": "",
+                "note": "",
                 "error": "PDF file is present but not declared in the manifest",
             }
             rows.append(row)
@@ -527,6 +598,10 @@ def verify_corpus(
         ),
         "checksum_matches": sum(row["checksum_match"] == "match" for row in rows),
         "checksum_mismatches": sum(row["checksum_match"] == "mismatch" for row in rows),
+        "content_equivalent_changes": sum(
+            row["checksum_match"] == "mismatch" and row.get("content_match") == "match"
+            for row in rows
+        ),
         "page_mismatches": sum(row["pages_match"] == "mismatch" for row in rows),
         "issues": len(issues),
     }
@@ -596,7 +671,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     for row in rows:
         line = f"{row['filename']}: {row['status']}"
         if row["checksum_match"] not in {"", "not_applicable"}:
-            line += f" (checksum: {row['checksum_match']})"
+            line += f" (checksum: {row['checksum_match']}"
+            if row["content_match"] not in {"", "not_applicable", "not_available"}:
+                line += f", content: {row['content_match']}"
+            line += ")"
         print(line)
 
     print("\nVerification summary")
@@ -608,6 +686,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     print(f"Other issues:        {summary['errors']}")
     print(f"Checksum matches:    {summary['checksum_matches']}")
     print(f"Checksum mismatches: {summary['checksum_mismatches']}")
+    print(f"  same content, to review: {summary['content_equivalent_changes']}")
     print(f"Page mismatches:     {summary['page_mismatches']}")
     print(f"Issues:              {summary['issues']}")
 

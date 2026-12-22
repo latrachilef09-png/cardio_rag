@@ -136,6 +136,14 @@ Issues:              0
 > files present there. They are not a claim about a fresh clone, which will not
 > contain the PDFs.
 
+## Re-downloaded ESC PDFs
+
+ESC PDFs carry a per-download stamp (`Downloaded from ... on <date>`), so every download has a
+new file `sha256` even when the guideline is unchanged. When `content_sha256` is filled, the
+verifier reports such a file as a content-equivalent change to review, and does not fail.
+Fill `content_sha256` from the `actual_content_sha256` column of the verification report,
+after checking that the file is the intended official edition.
+
 ## Manifest schema
 
 | Column | Meaning |
@@ -150,9 +158,20 @@ Issues:              0
 | `downloaded` | `Yes` or `No`; describes local availability only |
 | `page_count` | Expected PDF page count (required when downloaded) |
 | `sha256` | Expected lowercase SHA-256 checksum (required when downloaded) |
+| `official_version` | Official guideline edition (e.g. `2023`) |
+| `content_sha256` | SHA-256 of the extracted text with ESC download stamps removed (optional); its first 12 characters are `doc_version`, used in `chunk_id` |
 | `technical_status` | `verified`, `pending`, `failed`, or `not_downloaded` |
 | `license_status` | Copyright/licensing status; **not** an authorization claim |
 | `notes` | Verification and licensing context |
+
+## Reproducibility
+
+- **PyMuPDF is pinned (`pymupdf==2.3`).** The extracted text depends on the library version:
+  on the ACS 2023 PDF, versions 1.24.14, 1.26.7 and 2.3 give three different `content_sha256`,
+  hence different `doc_version` and `chunk_id`. A unit test checks the installed version.
+- **One vector index (and embedding cache) per chunking configuration.** `chunk_id` depends on
+  the start position, not on the passage length. On ACS 2023, fixed chunks of 800 and 1200
+  characters (overlap 150) share 107 `chunk_id` with different texts.
 
 ## Project structure
 
@@ -170,9 +189,10 @@ cardio-rag/
 │   ├── chunking/                  # Placeholder: document-aware chunking
 │   ├── indexing/                  # Placeholder: vector indexing
 │   ├── retrieval/                 # Placeholder: retrieval and reranking
-│   ├── generation/                # Placeholder: grounded French generation
-│   ├── evaluation/                # Placeholder: quantitative evaluation
-│   └── utils/                     # Placeholder: shared utilities
+│   ├── generation/                # Prompt, citations, refusal, Groq client
+│   ├── evaluation/                # Retrieval and answer metrics
+│   ├── rag_contract/              # Shared Passage schema and Retriever interface
+│   └── utils/                     # Download-stamp removal
 ├── tests/unit/                    # Unit tests
 ├── .env.example                   # Future configuration template (no secrets)
 ├── .gitignore
@@ -180,8 +200,8 @@ cardio-rag/
 └── README.md
 ```
 
-The packages under `src/cardio_rag/` are empty placeholders. They define the
-intended architecture but contain no RAG implementation.
+`rag_contract/`, `generation/`, `evaluation/` and `utils/` contain a first implementation,
+tested on invented passages. The other packages are still empty placeholders.
 
 ## Tests and quality checks
 

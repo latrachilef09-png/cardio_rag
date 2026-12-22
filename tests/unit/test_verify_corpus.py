@@ -583,3 +583,57 @@ def test_main_returns_one_when_report_cannot_be_written(tmp_path, monkeypatch, c
     err = capsys.readouterr().err
     assert "Report error" in err
     assert "cannot write verification report" in err
+
+
+# --- Download stamps: same content, new file checksum -------------------------------------
+
+STAMP = "Downloaded from academic.oup.com/eurheartj/article/1/2/3 by guest on {} 2026"
+
+
+def _stamped_pdf(path, day):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    document = pymupdf.open()
+    page = document.new_page()
+    page.insert_text((72, 72), "Cardiology guideline test")
+    page.insert_text((72, 120), STAMP.format(day))
+    document.save(path)
+    document.close()
+    return path
+
+
+def _content_sha(path):
+    from scripts.verify_corpus import calculate_content_sha256
+
+    with pymupdf.open(path) as document:
+        return calculate_content_sha256([page.get_text() for page in document])
+
+
+def test_content_equivalent_change_is_reported_for_review(tmp_path):
+    from scripts.verify_corpus import OPTIONAL_FIELDS
+
+    original = _stamped_pdf(tmp_path / "orig" / "doc.pdf", "18 December")
+    entry = make_entry(tmp_path)
+    entry.update(sha256=calculate_sha256(original), content_sha256=_content_sha(original))
+    _stamped_pdf(tmp_path / "raw" / "doc.pdf", "19 December")  # re-downloaded copy
+    manifest = write_manifest(tmp_path / "manifest.csv", [entry], REQUIRED_FIELDS + OPTIONAL_FIELDS)
+
+    result = verify_corpus(manifest, tmp_path / "raw", tmp_path / "report.csv")
+
+    row = result["rows"][0]
+    assert row["checksum_match"] == "mismatch"
+    assert row["content_match"] == "match"
+    assert "Review" in row["note"]
+    assert result["issues"] == []
+    assert result["summary"]["content_equivalent_changes"] == 1
+
+
+def test_content_change_is_an_issue(tmp_path):
+    from scripts.verify_corpus import OPTIONAL_FIELDS
+
+    entry = make_entry(tmp_path)
+    entry.update(content_sha256="0" * 64)
+    manifest = write_manifest(tmp_path / "manifest.csv", [entry], REQUIRED_FIELDS + OPTIONAL_FIELDS)
+
+    result = verify_corpus(manifest, tmp_path / "raw", tmp_path / "report.csv")
+
+    assert any("content differs" in issue for issue in result["issues"])

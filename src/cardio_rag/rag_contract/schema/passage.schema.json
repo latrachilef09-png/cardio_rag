@@ -1,0 +1,97 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0",
+      "default": "1.0.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "chunk_id": {
+      "description": "make_chunk_id(doc_id, doc_version, pdf_page, char_start)",
+      "pattern": "^[0-9a-f]{16}$",
+      "title": "Chunk Id",
+      "type": "string"
+    },
+    "doc_id": {
+      "description": "document_id du manifest, ex. acs_2023",
+      "minLength": 1,
+      "title": "Doc Id",
+      "type": "string"
+    },
+    "doc_version": {
+      "description": "make_doc_version(content_sha256) : version interne, PAS l'édition officielle",
+      "pattern": "^[0-9a-f]{12}$",
+      "title": "Doc Version",
+      "type": "string"
+    },
+    "pdf_page": {
+      "description": "Page PDF 1-based où COMMENCE le passage. C'est elle qui est citée et évaluée.",
+      "minimum": 1,
+      "title": "Pdf Page",
+      "type": "integer"
+    },
+    "printed_page": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Numéro imprimé, pour l'affichage seulement (ex. '3721'). None si inconnu.",
+      "title": "Printed Page"
+    },
+    "char_start": {
+      "description": "Décalage en caractères du début du passage dans le texte de pdf_page",
+      "minimum": 0,
+      "title": "Char Start",
+      "type": "integer"
+    },
+    "section": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Titre de section le plus proche, si détecté",
+      "title": "Section"
+    },
+    "text": {
+      "description": "Texte du passage, tel qu'envoyé au LLM",
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "score": {
+      "description": "Plus haut = plus pertinent. Comparable seulement au sein d'une même réponse.",
+      "title": "Score",
+      "type": "number"
+    },
+    "rank": {
+      "description": "Position 1-based dans la liste renvoyée",
+      "minimum": 1,
+      "title": "Rank",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "chunk_id",
+    "doc_id",
+    "doc_version",
+    "pdf_page",
+    "char_start",
+    "text",
+    "score",
+    "rank"
+  ],
+  "title": "Passage",
+  "type": "object",
+  "$id": "cardio-rag/passage/1.0.0"
+}

@@ -9,10 +9,14 @@ description = "Foundation and corpus verification for a French RAG assistant on 
 readme = "README.md"
 requires-python = ">=3.11,<3.12"
 dependencies = [
-    "pymupdf>=1.24",
+    "pymupdf==2.3",
+    "pydantic>=2.7,<3",
 ]
 
 [project.optional-dependencies]
+llm = [
+    "groq>=1.7,<2",
+]
 dev = [
     "pytest",
     "ruff",
@@ -20,6 +24,9 @@ dev = [
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"cardio_rag.rag_contract" = ["fixtures/*.json", "schema/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
