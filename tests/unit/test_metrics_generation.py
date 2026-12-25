@@ -2,7 +2,7 @@
 
 import pytest
 
-from cardio_rag.evaluation.answer_metrics import answer_report, citation_accuracy
+from cardio_rag.evaluation.answer_metrics import answer_report, citation_accuracy, clopper_pearson
 from cardio_rag.evaluation.retrieval_metrics import bootstrap_ci, mean_metrics, paired_diff
 from cardio_rag.generation.answer import REFUSAL, Answer, answer, normalize_citations
 from cardio_rag.rag_contract import FIXTURES, FakeRetriever
@@ -64,3 +64,28 @@ def test_citations_autres_formats(fake):
         assert Answer(texte, ps).cited() == [(ps[1].doc_id, ps[1].pdf_page)], texte
     assert normalize_citations("[S1, S2] [S1 et S3] 【S4】") == "[S1][S2] [S1][S3] [S4]"
     assert normalize_citations("ST [voir S1] et [12]") == "ST [voir S1] et [12]"
+
+
+@pytest.mark.parametrize(
+    "successes, n, attendu",
+    [(8, 8, (0.6306, 1.0)), (0, 11, (0.0, 0.2849)), (5, 10, (0.1871, 0.8129))],
+)
+def test_clopper_pearson_valeurs_connues(successes, n, attendu):
+    assert clopper_pearson(successes, n) == pytest.approx(attendu, abs=1e-4)
+
+
+def test_clopper_pearson_entrees_invalides():
+    for successes, n in ((0, 0), (3, 2), (-1, 5)):
+        with pytest.raises(ValueError):
+            clopper_pearson(successes, n)
+
+
+def test_ic_des_refus_non_degenere(fake):
+    ps = fake.retrieve("fictif", 3)
+    gold = [{"doc_id": ps[0].doc_id, "pdf_page": ps[0].pdf_page}]
+    pairs = [({"id": f"out{i}", "gold": []}, Answer(REFUSAL, [])) for i in range(8)]
+    pairs += [({"id": f"in{i}", "gold": gold}, Answer("Oui [S1].", ps)) for i in range(11)]
+    r = answer_report(pairs)
+    assert r["correct_refusal"]["mean"] == 1.0 and r["false_refusal"]["mean"] == 0.0
+    assert r["correct_refusal"]["IC95"] == pytest.approx((0.6306, 1.0), abs=1e-4)
+    assert r["false_refusal"]["IC95"] == pytest.approx((0.0, 0.2849), abs=1e-4)
