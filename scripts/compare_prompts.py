@@ -2,6 +2,7 @@
 
     python scripts/compare_prompts.py --recherche-seule   # traduction + recherche, sans réponses
     python scripts/compare_prompts.py                     # comparaison complète
+    python scripts/compare_prompts.py --fidelite          # noter les phrases, à l'aveugle
 
 Recherche PROVISOIRE : le modèle traduit la question en anglais, puis BM25 cherche dans le PDF
 local. Elle sert à tester la génération ; elle n'est pas la recherche finale du projet.
@@ -13,6 +14,7 @@ sont ignorés par Git. Ne pas publier le rapport, il cite la recommandation.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import re
 import sys
@@ -23,12 +25,13 @@ from pathlib import Path
 import pymupdf
 
 from cardio_rag.evaluation.answer_metrics import answer_report
+from cardio_rag.evaluation.faithfulness import compare, items, split_sentences, to_review
 from cardio_rag.evaluation.retrieval_metrics import (
     bootstrap_ci,
     evaluate_retriever,
     load_questions,
 )
-from cardio_rag.generation.answer import REFUSAL, Answer, answer, normalize_citations
+from cardio_rag.generation.answer import REFUSAL, Answer, answer
 from cardio_rag.generation.llm import GroqLLM
 from cardio_rag.rag_contract import Passage, make_chunk_id, make_doc_version
 from cardio_rag.utils.text import strip_download_stamp
@@ -42,12 +45,22 @@ BASE = (
     "des sources fournies. Cite chaque affirmation avec [S1], [S2]... "
 )
 FIN = f"Si les sources ne permettent pas de répondre, réponds exactement : {REFUSAL}"
+REGLES_V2 = (
+    "Chaque phrase doit porter une citation. N'ajoute aucune conclusion ni restriction "
+    "(« seulement », « uniquement ») absente des sources. "
+)
+# v3 = v2 + UNE règle. Candidat : le prompt utilisé par answer() reste v2 tant qu'il n'a pas gagné.
+REGLE_PATIENT = (
+    "Utilise une recommandation seulement si elle vise le type de patient de la question, "
+    "ou tous les patients. "
+)
 PROMPTS = {
     "v1": BASE + FIN,
-    "v2": BASE
-    + "Chaque phrase doit porter une citation. N'ajoute aucune conclusion ni restriction "
-    "(« seulement », « uniquement ») absente des sources. " + FIN,
+    "v2": BASE + REGLES_V2 + FIN,
+    "v3": BASE + REGLES_V2 + REGLE_PATIENT + FIN,
 }
+OLD, NEW = "v2", "v3"
+RESULTS = ROOT / "data" / "evaluation" / "results"
 TRADUCTION = (
     "Translate this French cardiology question into one English search query for a clinical "
     "guideline. Write abbreviations in full and keep the English abbreviation too. "
@@ -136,10 +149,7 @@ class Paced:
 
 def uncited_share(text: str) -> float:
     """Part des phrases sans [Sx]. Découpage simple : un indicateur, pas une preuve."""
-    text = normalize_citations(text)
-    text = re.sub(r"([.!?])\s*((?:\[S\d+\]\s*)+)", r" \2\1 ", text)  # citation après le point
-    parts = re.split(r"(?<=[.!?])\s+(?=[A-ZÀ-Ý«*-])|\n+", text)
-    sentences = [p for p in parts if len(re.findall(r"\w+", p)) >= 4]
+    sentences = split_sentences(text)
     if not sentences:
         return 0.0
     return sum(not re.search(r"\[S\d+\]", s) for s in sentences) / len(sentences)
@@ -159,13 +169,13 @@ def summary(questions: list[dict], answers: dict[str, list[Answer]]) -> str:
         ("Faux refus (questions ACS)", "false_refusal"),
         ("Exactitude des citations", "citation_accuracy"),
     ]
-    lines = ["| Mesure, avec IC95 | v1 | v2 |", "|---|---|---|"]
-    lines += [f"| {t} | {fmt(reports['v1'][k])} | {fmt(reports['v2'][k])} |" for t, k in rows]
+    lines = [f"| Mesure, avec IC95 | {OLD} | {NEW} |", "|---|---|---|"]
+    lines += [f"| {t} | {fmt(reports[OLD][k])} | {fmt(reports[NEW][k])} |" for t, k in rows]
     mixed = {v: sum(REFUSAL in x.text and not x.refused for x in a) for v, a in answers.items()}
-    lines.append(f"| Réponses mêlant texte et refus | {mixed['v1']} | {mixed['v2']} |")
+    lines.append(f"| Réponses mêlant texte et refus | {mixed[OLD]} | {mixed[NEW]} |")
     both = [
         (uncited_share(a.text), uncited_share(b.text))
-        for q, a, b in zip(questions, answers["v1"], answers["v2"])
+        for q, a, b in zip(questions, answers[OLD], answers[NEW])
         if q["gold"] and REFUSAL not in a.text and REFUSAL not in b.text
     ]
     if both:
@@ -173,21 +183,55 @@ def summary(questions: list[dict], answers: dict[str, list[Answer]]) -> str:
         lines.append(f"| Phrases sans citation (n={len(both)}) | {m1:.2f} | {m2:.2f} |")
         lo, hi = bootstrap_ci([b - a for a, b in both])
         verdict = "non concluant" if lo <= 0 <= hi else "différence nette sur ces questions"
-        lines.append(f"\nPhrases sans citation, v2 - v1 : IC95 [{lo:.2f} ; {hi:.2f}], {verdict}.")
+        gap = f"{NEW} - {OLD} : IC95 [{lo:.2f} ; {hi:.2f}], {verdict}."
+        lines.append(f"\nPhrases sans citation, {gap}")
     return "\n".join(lines)
 
 
 def details(questions: list[dict], answers: dict[str, list[Answer]]) -> str:
     out = ["\n## À lire à la main : chaque phrase est-elle soutenue par un passage ?"]
-    for q, a, b in zip(questions, answers["v1"], answers["v2"]):
+    for q, a, b in zip(questions, answers[OLD], answers[NEW]):
         gold = {(g["doc_id"], g["pdf_page"]) for g in q["gold"]}
         found = any((p.doc_id, p.pdf_page) in gold for p in a.sources)
         state = "hors corpus" if not gold else ("page trouvée" if found else "PAGE NON TROUVÉE")
         out.append(f"\n### {q['id']} : {q['question']} ({state})")
-        out.append(f"\n**Attendu :** {q['answer']}\n\n**v1 :** {a.text}\n\n**v2 :** {b.text}\n")
+        out.append(f"\n**Attendu :** {q['answer']}")
+        out.append(f"\n**{OLD} :** {a.text}\n\n**{NEW} :** {b.text}\n")
         for i, p in enumerate(a.sources, 1):
             out.append(f"- [S{i}] p.{p.pdf_page} : {' '.join(p.text.split())}")
     return "\n".join(out)
+
+
+def review(questions: list[dict], answers: dict[str, list[Answer]], path: Path, ask=input) -> str:
+    """Note chaque phrase (o/n) sans montrer le prompt. Sauvegarde après chaque note."""
+    split = {
+        v: [items(q["question"], a) for q, a in zip(questions, answers[v]) if q["gold"]]
+        for v in (OLD, NEW)
+    }
+    notes = json.loads(path.read_text("utf-8")) if path.exists() else {}
+    todo = to_review([i for v in split.values() for sentences in v for i in sentences], notes)
+    for n, item in enumerate(todo, 1):
+        print(f"\n{'=' * 80}\nPhrase {n}/{len(todo)}\n")
+        for number, p in item.passages:
+            print(f"[S{number}] page {p.pdf_page} : {' '.join(p.text.split())}\n")
+        print(f"QUESTION : {item.question}\nPHRASE   : {item.sentence}\n")
+        reply = ""
+        while reply not in ("o", "n", "q"):
+            reply = ask("Soutenue, et pour ce type de patient ? (o/n, q = pause) ").strip().lower()
+        if reply == "q":
+            return "Pause : relancer la même commande pour continuer."
+        notes[item.key] = reply == "o"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(notes, indent=2), encoding="utf-8")
+    r = compare(split[OLD], split[NEW], notes)
+    if r is None:
+        return "Aucune question à laquelle les deux prompts ont répondu."
+    lo, hi = r["IC95"]
+    verdict = "différence nette sur ces questions" if r["conclusive"] else "non concluant"
+    return (
+        f"Phrases non soutenues (n={r['n']} questions) : {OLD} {r['old']:.2f}, "
+        f"{NEW} {r['new']:.2f}\n{NEW} - {OLD} : IC95 [{lo:.2f} ; {hi:.2f}], {verdict}."
+    )
 
 
 def find_pdf(given: str | None) -> Path:
@@ -204,6 +248,7 @@ def main(argv: list[str] | None = None, llm=None) -> None:
     parser.add_argument("--pdf")
     parser.add_argument("--questions", default=ROOT / "data" / "evaluation" / "questions.jsonl")
     parser.add_argument("--recherche-seule", action="store_true")
+    parser.add_argument("--fidelite", action="store_true", help="noter les phrases à l'aveugle")
     parser.add_argument("--pause", type=float, default=15.0, help="secondes après un appel")
     args = parser.parse_args(argv)
 
@@ -223,21 +268,28 @@ def main(argv: list[str] | None = None, llm=None) -> None:
     if args.recherche_seule:
         return
 
-    answers: dict[str, list[Answer]] = {v: [] for v in PROMPTS}
+    answers: dict[str, list[Answer]] = {v: [] for v in (OLD, NEW)}
     for n, q in enumerate(questions, 1):
-        for version, prompt in PROMPTS.items():
+        for version in (OLD, NEW):
+            prompt = PROMPTS[version]
             a = answer(q["question"], retriever, llm=lambda _, user, p=prompt: paced(p, user), k=K)
             if not a.text:
                 sys.exit(f"Réponse vide pour {q['id']} ({version}) : montrer ce message.")
             answers[version].append(a)
         print(f"  {n}/{len(questions)} {q['id']} fait", flush=True)
 
+    if args.fidelite:
+        print("\n" + review(questions, answers, RESULTS / "fidelite.json"))
+        return
+
     table = summary(questions, answers)
-    out = ROOT / "data" / "evaluation" / "results" / "compare_prompts.md"
+    out = RESULTS / "compare_prompts.md"
     out.parent.mkdir(parents=True, exist_ok=True)
-    head = f"# Prompt v1 / v2, modèle {getattr(model, 'model', '?')}, LOCAL, NE PAS PUBLIER\n\n"
+    name = getattr(model, "model", "?")
+    head = f"# Prompt {OLD} / {NEW}, modèle {name}, LOCAL, NE PAS PUBLIER\n\n"
     out.write_text(head + table + "\n" + details(questions, answers) + "\n", encoding="utf-8")
-    print(f"\n{table}\n\nRéponses à lire : {out}")
+    print(f"\n{table}\n\nRéponses : {out}")
+    print("Avant de lire ce fichier, noter les phrases à l'aveugle avec --fidelite.")
 
 
 if __name__ == "__main__":
