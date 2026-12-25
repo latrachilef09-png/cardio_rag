@@ -4,7 +4,7 @@ import pytest
 
 from cardio_rag.evaluation.answer_metrics import answer_report, citation_accuracy
 from cardio_rag.evaluation.retrieval_metrics import bootstrap_ci, mean_metrics, paired_diff
-from cardio_rag.generation.answer import REFUSAL, Answer, answer
+from cardio_rag.generation.answer import REFUSAL, Answer, answer, normalize_citations
 from cardio_rag.rag_contract import FIXTURES, FakeRetriever
 
 
@@ -56,3 +56,11 @@ def test_refus_toujours_lu_avec_faux_refus(fake):
 def test_ecg_hors_perimetre(fake):
     with pytest.raises(NotImplementedError):
         answer("q", fake, patient_context={"ecg": "..."})
+
+
+def test_citations_autres_formats(fake):
+    ps = fake.retrieve("fictif", 3)
+    for texte in ("Oui【S2】.", "Oui [ S2 ].", "Oui [**S2**].", "Oui [S2]."):
+        assert Answer(texte, ps).cited() == [(ps[1].doc_id, ps[1].pdf_page)], texte
+    assert normalize_citations("[S1, S2] [S1 et S3] 【S4】") == "[S1][S2] [S1][S3] [S4]"
+    assert normalize_citations("ST [voir S1] et [12]") == "ST [voir S1] et [12]"

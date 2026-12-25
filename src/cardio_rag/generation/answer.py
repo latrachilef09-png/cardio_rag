@@ -18,8 +18,23 @@ REFUSAL = "NON_DISPONIBLE"
 SYSTEM_PROMPT = (
     "Tu es un assistant de documentation en cardiologie. Réponds en français, UNIQUEMENT à partir "
     "des sources fournies. Cite chaque affirmation avec [S1], [S2]... "
+    "Chaque phrase doit porter une citation. N'ajoute aucune conclusion ni restriction "
+    "(« seulement », « uniquement ») absente des sources. "
     f"Si les sources ne permettent pas de répondre, réponds exactement : {REFUSAL}"
 )
+
+
+# Le modèle n'écrit pas toujours [S1] : on a observé 【S1】, [ S1 ] et [**S1**].
+_CITATION_GROUP = re.compile(r"[\[【][\s*]*(S\d+(?:[\s*]*(?:[,;]|et|and)?[\s*]*S\d+)*)[\s*]*[\]】]")
+
+
+def normalize_citations(text: str) -> str:
+    """Ramène les variantes de citation au format [S1], et [S1, S2] à [S1][S2]."""
+
+    def rewrite(match: re.Match) -> str:
+        return "".join(f"[{s}]" for s in re.findall(r"S\d+", match.group(1)))
+
+    return _CITATION_GROUP.sub(rewrite, text)
 
 
 @dataclass
@@ -33,7 +48,7 @@ class Answer:
 
     def cited(self) -> list[tuple[str, int]]:
         """(doc_id, pdf_page) réellement cités : base de l'exactitude des citations."""
-        idx = {int(n) for n in re.findall(r"\[S(\d+)\]", self.text)}
+        idx = {int(n) for n in re.findall(r"\[S(\d+)\]", normalize_citations(self.text))}
         return [
             (self.sources[i - 1].doc_id, self.sources[i - 1].pdf_page)
             for i in sorted(idx)
