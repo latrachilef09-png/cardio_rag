@@ -89,3 +89,9 @@ def test_ic_des_refus_non_degenere(fake):
     assert r["correct_refusal"]["mean"] == 1.0 and r["false_refusal"]["mean"] == 0.0
     assert r["correct_refusal"]["IC95"] == pytest.approx((0.6306, 1.0), abs=1e-4)
     assert r["false_refusal"]["IC95"] == pytest.approx((0.0, 0.2849), abs=1e-4)
+
+
+def test_citation_avec_caractere_invisible(fake):
+    ps = fake.retrieve("fictif", 3)
+    assert normalize_citations("Oui [\u200bS3] [\u200bS1]") == "Oui [S3] [S1]"
+    assert Answer("Oui [\u200bS2].", ps).cited() == [(ps[1].doc_id, ps[1].pdf_page)]

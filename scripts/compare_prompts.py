@@ -4,6 +4,9 @@
     python scripts/compare_prompts.py                     # comparaison complète
     python scripts/compare_prompts.py --fidelite          # noter les phrases, à l'aveugle
 
+Par défaut, seules les questions de RÉGLAGE (split = dev) sont utilisées. Garder --jeu test pour la
+mesure finale : un prompt réglé sur le jeu de test donnerait un résultat trop beau.
+
 Recherche PROVISOIRE : le modèle traduit la question en anglais, puis BM25 cherche dans le PDF
 local. Elle sert à tester la génération ; elle n'est pas la recherche finale du projet.
 
@@ -49,7 +52,7 @@ REGLES_V2 = (
     "Chaque phrase doit porter une citation. N'ajoute aucune conclusion ni restriction "
     "(« seulement », « uniquement ») absente des sources. "
 )
-# v3 = v2 + UNE règle. Candidat : le prompt utilisé par answer() reste v2 tant qu'il n'a pas gagné.
+# v3 = v2 + UNE règle. C'est le prompt utilisé par answer(). Gain sur la fidélité non démontré.
 REGLE_PATIENT = (
     "Utilise une recommandation seulement si elle vise le type de patient de la question, "
     "ou tous les patients. "
@@ -249,10 +252,11 @@ def main(argv: list[str] | None = None, llm=None) -> None:
     parser.add_argument("--questions", default=ROOT / "data" / "evaluation" / "questions.jsonl")
     parser.add_argument("--recherche-seule", action="store_true")
     parser.add_argument("--fidelite", action="store_true", help="noter les phrases à l'aveugle")
+    parser.add_argument("--jeu", choices=("dev", "test"), default="dev")
     parser.add_argument("--pause", type=float, default=15.0, help="secondes après un appel")
     args = parser.parse_args(argv)
 
-    questions = load_questions(args.questions)
+    questions = [q for q in load_questions(args.questions) if q.get("split", "dev") == args.jeu]
     pdf = find_pdf(args.pdf)
     # 2000 : le raisonnement du modèle compte dans la limite de tokens.
     model = llm or GroqLLM(max_tokens=2000)

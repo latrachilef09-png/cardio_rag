@@ -22,6 +22,8 @@ def main(question: str) -> None:
     print("PASSAGES :")
     for i, p in enumerate(ans.sources, 1):
         print(f"  [S{i}] {p.doc_id} p.{p.pdf_page}  score={p.score}  {p.text[:70]}...")
+    if ans.notice:
+        print(f"\n⚠ {ans.notice}")
     print(f"\nRÉPONSE ({llm.model}, appels API : {llm.calls}) :\n{ans.text}")
     print(f"\nCITÉ : {ans.cited()}   REFUS : {ans.refused}")
 
